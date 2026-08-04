@@ -12,3 +12,10 @@ accounts.json
 
 # TypeScript build artifacts
 *.tsbuildinfo
+
+# Agent tooling artifacts, written into repo roots by the pool and relay machinery
+worktrees/
+.relay-enabled
+.relay-state.db
+.relay-inbox/
+.playwright-browsers/
