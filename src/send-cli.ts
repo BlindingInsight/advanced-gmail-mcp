@@ -1,28 +1,31 @@
 /** Send a plain-text message to an account's own address. */
-import { resolveAccount } from './config.js';
-import { sendMessage } from './gmail/client.js';
+import { getAccounts } from './config.js';
+import { searchMessages, sendMessage } from './gmail/client.js';
 
 function usage(): never {
-  console.error('usage: npx tsx src/send-cli.ts --account <alias> --to-self --subject <subject>');
+  console.error('usage: npx tsx src/send-cli.ts --account <alias> --to-self --subject <subject> [--skip-if-sent]');
   process.exit(2);
 }
 
-function parse(argv: string[]): { account: string; subject: string } {
+function parse(argv: string[]): { account: string; subject: string; skipIfSent: boolean } {
   let account = '';
   let subject = '';
   let toSelf = false;
+  let skipIfSent = false;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--account' && i + 1 < argv.length) account = argv[++i];
     else if (argv[i] === '--subject' && i + 1 < argv.length) subject = argv[++i];
     else if (argv[i] === '--to-self') toSelf = true;
+    else if (argv[i] === '--skip-if-sent') skipIfSent = true;
     else usage();
   }
   if (!account || !subject || !toSelf) usage();
-  return { account, subject };
+  if (/[\r\n]/.test(subject)) throw new Error('subject must not contain CR or LF');
+  return { account, subject, skipIfSent };
 }
 
 async function main(): Promise<void> {
-  const { account, subject } = parse(process.argv.slice(2));
+  const { account, subject, skipIfSent } = parse(process.argv.slice(2));
   const body = await new Promise<string>((resolve, reject) => {
     let input = '';
     process.stdin.setEncoding('utf8');
@@ -30,9 +33,19 @@ async function main(): Promise<void> {
     process.stdin.on('end', () => resolve(input));
     process.stdin.on('error', reject);
   });
-  if (!body) throw new Error('message body from stdin is empty');
-  const resolved = resolveAccount(account);
-  await sendMessage({ account: resolved.alias, to: resolved.email, subject, body });
+  const trimmedBody = body.trim();
+  if (!trimmedBody) throw new Error('message body from stdin is empty');
+  const resolved = getAccounts().find(candidate => candidate.alias === account);
+  if (!resolved) throw new Error(`Unknown account alias: "${account}"`);
+  if (skipIfSent) {
+    const sent = await searchMessages({
+      account: resolved.alias,
+      query: `in:sent subject:"${subject.replace(/"/g, '\\"')}"`,
+      maxResults: 20,
+    });
+    if (sent.some(message => message.subject === subject)) return;
+  }
+  await sendMessage({ account: resolved.alias, to: resolved.email, subject, body: trimmedBody });
 }
 
 main().catch((error: unknown) => {
