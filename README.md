@@ -106,6 +106,17 @@ cp /path/to/gmail-mcp/.claude/commands/checkemail.md .claude/commands/
 
 Then use `/email` or `/checkemail` in Claude Code.
 
+## Send a script notification to yourself
+
+For a local script, read a plain-text body from standard input and resolve the
+recipient from its account alias:
+
+```bash
+printf '%s\n' 'Job finished.' | npm run send -- --account personal --to-self --subject 'Job note'
+```
+
+Only `--to-self` is supported: no recipient address is accepted on the command line.
+
 ## Tools
 
 | Tool | Description |
