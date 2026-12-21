@@ -38,12 +38,17 @@ async function main(): Promise<void> {
   const resolved = getAccounts().find(candidate => candidate.alias === account);
   if (!resolved) throw new Error(`Unknown account alias: "${account}"`);
   if (skipIfSent) {
-    const sent = await searchMessages({
-      account: resolved.alias,
-      query: `in:sent subject:"${subject.replace(/"/g, '\\"')}"`,
-      maxResults: 20,
-    });
-    if (sent.some(message => message.subject === subject)) return;
+    try {
+      const sent = await searchMessages({
+        account: resolved.alias,
+        query: `in:sent subject:"${subject.replace(/"/g, '\\"')}"`,
+        maxResults: 20,
+      });
+      if (sent.some(message => message.subject === subject)) return;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error(`skip-if-sent check failed: ${detail}; sending anyway`);
+    }
   }
   await sendMessage({ account: resolved.alias, to: resolved.email, subject, body: trimmedBody });
 }
